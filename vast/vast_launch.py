@@ -67,10 +67,10 @@ def _read_env(path: str) -> dict[str, str]:
             line = line[len("export "):]
         k, v = line.split("=", 1)
         v = v.strip()
+        if not (v[:1] in "\"'" and v[-1:] == v[:1]):
+            v = v.split(" #", 1)[0].strip()          # quita el comentario de fin de línea
         if v[:1] in "\"'" and v[-1:] == v[:1]:
-            v = v[1:-1]
-        else:
-            v = v.split(" #", 1)[0].strip()
+            v = v[1:-1]                               # y después las comillas
         out[k.strip()] = v
     return out
 

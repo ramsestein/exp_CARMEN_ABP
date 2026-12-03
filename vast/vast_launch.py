@@ -55,6 +55,26 @@ if os.environ.get("OREO_ENV"):                                             # rut
     SECRET_FILES.insert(0, os.path.expanduser(os.environ["OREO_ENV"]))
 
 
+def _read_env(path: str) -> dict[str, str]:
+    """Mismo lector que OREO (herramientas/lanzar.py: secretos): `CLAVE=valor`, `export CLAVE=valor`,
+    espacios, comillas y comentarios."""
+    out = {}
+    for line in open(path):
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        if line.startswith("export "):
+            line = line[len("export "):]
+        k, v = line.split("=", 1)
+        v = v.strip()
+        if v[:1] in "\"'" and v[-1:] == v[:1]:
+            v = v[1:-1]
+        else:
+            v = v.split(" #", 1)[0].strip()
+        out[k.strip()] = v
+    return out
+
+
 def vast_key(cfg: dict) -> str:
     """API key de Vast, solo en memoria y nunca enviada a las instancias. Orden de búsqueda:
     variable VAST_API_KEY -> ~/.config/oreo/secretos.env (la de OREO) -> .env del repo."""
@@ -64,9 +84,7 @@ def vast_key(cfg: dict) -> str:
         for f in SECRET_FILES:
             if _VAST_KEY or not os.path.exists(f):
                 continue
-            for line in open(f):
-                if line.strip().startswith("VAST_API_KEY="):
-                    _VAST_KEY = line.split("=", 1)[1].strip().strip("'\"")
+            _VAST_KEY = _read_env(f).get("VAST_API_KEY", "")
         if not _VAST_KEY:
             raise SystemExit("Sin API key de Vast. Busqué en: " + ", ".join(SECRET_FILES) + ". Define OREO_ENV=<ruta del .env de OREO>.")
     return _VAST_KEY

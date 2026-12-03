@@ -6,16 +6,12 @@ seed: 20261203
 
 store:
   # Google Drive de Ramses vía rclone (ver vast/setup_drive.sh).
-  #  - "store": remoto que SÍ viaja a las instancias de Vast. OAuth propio con scope drive.file:
-  #    solo ve lo que el propio rclone ha creado (no el resto de tu Drive).
-  #  - "secrets": remoto SOLO local (nunca se envía a Vast), con otro client_id; de ahí
-  #    vast_launch.py lee la API key de Vast. Con client_id distinto, el token de "store"
-  #    no puede ver ese fichero aunque esté en el mismo Drive.
+  # "store" reutiliza la app OAuth de OREO (client_id del remoto 'gdrive') pero con scope drive.file:
+  # su token viaja a las instancias de Vast y solo ve lo que este rclone ha creado.
+  # La API key de Vast NO está en Drive: se lee de ~/.config/oreo/secretos.env (la de OREO).
   rclone_remote: "store"
-  bucket: "exp_CARMEN_ABP"          # carpeta raíz en Drive: store:exp_CARMEN_ABP/<etapa>/
+  bucket: "exp_CARMEN_ABP"          # carpeta raíz en Drive: store:exp_CARMEN_ABP/runs/<etapa>/
   bucket_prefix: "runs"
-  secrets_remote: "secrets"
-  vast_key_path: "exp_CARMEN_ABP_secrets/vast_api_key.txt"
 
 signal:
   fs_target: 100                    # Hz (exigido por CARMEN)

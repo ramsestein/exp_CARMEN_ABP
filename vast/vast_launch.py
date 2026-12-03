@@ -10,8 +10,8 @@ Recorre las etapas en orden. Para cada una:
 La etapa 08 (Clínic) solo se lanza con --clinic y tras `python -m gates.lock create` + tag.
 
 Requisitos en el ordenador que orquesta: `pip install vastai pyyaml pandas`, rclone y una vez
-`bash vast/setup_drive.sh` (remotos de Google Drive 'store' y 'secrets'). La API key de Vast se lee
-de Drive en cada ejecución; la definición del remoto 'store' se envía a la instancia.
+`bash vast/setup_drive.sh` (remoto 'store' con la app OAuth de OREO). La API key de Vast se lee de
+~/.config/oreo/secretos.env; la definición del remoto 'store' se envía a la instancia.
 GH_TOKEN solo si el repo es privado.
 
     python -m vast.vast_launch                 # etapas 01-07
@@ -46,16 +46,24 @@ ENV_PASS = ["HF_TOKEN"]
 _VAST_KEY: str | None = None
 
 
+SECRET_FILES = [os.path.expanduser("~/.config/oreo/secretos.env"),          # el de OREO
+                os.path.join(os.path.dirname(__file__), "..", ".env")]
+
+
 def vast_key(cfg: dict) -> str:
-    """API key de Vast leída de Drive por el remoto LOCAL 'secrets' (nunca se envía a las instancias).
-    Prioridad: variable VAST_API_KEY si existe; si no, Drive. Se guarda solo en memoria del proceso."""
+    """API key de Vast, solo en memoria y nunca enviada a las instancias. Orden de búsqueda:
+    variable VAST_API_KEY -> ~/.config/oreo/secretos.env (la de OREO) -> .env del repo."""
     global _VAST_KEY
     if _VAST_KEY is None:
-        _VAST_KEY = os.environ.get("VAST_API_KEY") or subprocess.run(
-            ["rclone", "cat", f'{cfg["store"]["secrets_remote"]}:{cfg["store"]["vast_key_path"]}'],
-            capture_output=True, text=True, check=True).stdout.strip()
+        _VAST_KEY = os.environ.get("VAST_API_KEY", "")
+        for f in SECRET_FILES:
+            if _VAST_KEY or not os.path.exists(f):
+                continue
+            for line in open(f):
+                if line.strip().startswith("VAST_API_KEY="):
+                    _VAST_KEY = line.split("=", 1)[1].strip().strip("'\"")
         if not _VAST_KEY:
-            raise SystemExit("No se pudo leer la API key de Vast desde Drive (remoto 'secrets').")
+            raise SystemExit("Sin API key de Vast: ponla en ~/.config/oreo/secretos.env (VAST_API_KEY=...).")
     return _VAST_KEY
 
 
@@ -69,9 +77,6 @@ def store_env(cfg: dict) -> dict[str, str]:
         raise SystemExit(f"Falta el remoto rclone '{name}': ejecuta vast/setup_drive.sh")
     if dump[name].get("scope") != "drive.file":
         raise SystemExit(f"El remoto '{name}' debe tener scope=drive.file para viajar a Vast.")
-    if cfg["store"]["secrets_remote"] in dump and \
-            dump[cfg["store"]["secrets_remote"]].get("client_id") == dump[name].get("client_id"):
-        print("AVISO: 'store' y 'secrets' comparten client_id; el token enviado a Vast podría leer la API key.")
     return {f"RCLONE_CONFIG_{name.upper()}_{k.upper()}": str(v) for k, v in dump[name].items()}
 
 

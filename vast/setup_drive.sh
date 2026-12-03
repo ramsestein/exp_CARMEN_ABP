@@ -1,27 +1,36 @@
 #!/usr/bin/env bash
-# Configuración única (en TU ordenador) de los dos remotos de Google Drive para rclone.
-# Abre el navegador para autorizar con tu cuenta de Google; nada de esto viaja a Vast salvo
-# el token del remoto "store" (scope drive.file).
+# Configuración única (en TU ordenador) del remoto de Drive para este proyecto.
 #
-# Recomendado: crea DOS clientes OAuth en Google Cloud Console (tipo "Desktop app"),
-# uno para "store" y otro para "secrets". Con client_id distintos, drive.file aísla
-# los ficheros de cada uno. Exporta antes de ejecutar:
-#   STORE_CLIENT_ID, STORE_CLIENT_SECRET, SECRETS_CLIENT_ID, SECRETS_CLIENT_SECRET
+# Reutiliza la aplicación OAuth de Google de OREO (el client_id/secret del remoto 'gdrive' de
+# oreo_generador_exp), así que el navegador se abre con esa misma app y solo hay que pulsar "Permitir".
+# Diferencia con OREO: aquí el remoto 'store' usa scope drive.file (solo ve lo que crea este rclone),
+# porque su token viaja a máquinas de Vast que no controlas.
 set -euo pipefail
 
-rclone config create store drive \
-  client_id="${STORE_CLIENT_ID}" client_secret="${STORE_CLIENT_SECRET}" \
-  scope=drive.file
+command -v rclone >/dev/null || { echo "Instala rclone: sudo apt install rclone"; exit 1; }
 
-rclone config create secrets drive \
-  client_id="${SECRETS_CLIENT_ID}" client_secret="${SECRETS_CLIENT_SECRET}" \
-  scope=drive.file
+read -r CID CSEC < <(rclone config dump | python3 -c '
+import json, sys
+c = json.load(sys.stdin).get("gdrive")
+if not c:
+    sys.exit("No existe el remoto gdrive de OREO: configúralo antes (rclone config, tipo drive).")
+if not c.get("client_id"):
+    sys.exit("El remoto gdrive no tiene client_id propio; añádelo antes (README de oreo_generador_exp).")
+print(c["client_id"], c["client_secret"])')
 
-# Sube la API key de Vast UNA vez, por el remoto "secrets" (así queda dentro de su ámbito).
-# Pega la key cuando la pida; no queda en el historial del shell.
-read -rsp "API key de Vast: " VKEY; echo
-printf '%s' "$VKEY" | rclone rcat "secrets:exp_CARMEN_ABP_secrets/vast_api_key.txt"
-unset VKEY
+if rclone listremotes | grep -qx "store:"; then
+  echo "El remoto 'store' ya existe; lo dejo como está."
+else
+  echo "Se abrirá el navegador con la app de Google de OREO: acepta con tu cuenta."
+  rclone config create store drive client_id="$CID" client_secret="$CSEC" scope=drive.file
+fi
 
-rclone lsf store: >/dev/null && echo "store OK"
-rclone cat "secrets:exp_CARMEN_ABP_secrets/vast_api_key.txt" >/dev/null && echo "secrets OK"
+rclone mkdir store:exp_CARMEN_ABP/runs
+rclone lsf store:exp_CARMEN_ABP >/dev/null && echo "store OK -> Drive:exp_CARMEN_ABP/runs"
+
+# API key de Vast: se reutiliza la de OREO (~/.config/oreo/secretos.env, VAST_API_KEY=...).
+if grep -q '^VAST_API_KEY=' "$HOME/.config/oreo/secretos.env" 2>/dev/null; then
+  echo "API key de Vast: encontrada en ~/.config/oreo/secretos.env"
+else
+  echo "AVISO: no encuentro VAST_API_KEY en ~/.config/oreo/secretos.env (ni la exporto yo)."
+fi

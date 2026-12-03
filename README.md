@@ -33,18 +33,18 @@ vast/onstart.sh        # arranque de cada instancia (entorno + CARMEN + una etap
 
 ## Puesta en marcha (ordenador que orquesta)
 
-El almacén es **Google Drive** (tu cuenta) vía rclone, con dos remotos:
+El almacén es **Google Drive** (tu cuenta) vía rclone, reutilizando lo que ya tienes de OREO:
 
-| Remoto | Scope | ¿Viaja a Vast? | Para qué |
-| --- | --- | --- | --- |
-| `store` | `drive.file` (solo ve lo que crea rclone) | Sí, en base64 por instancia | Artefactos y checkpoints en `exp_CARMEN_ABP/runs/<etapa>/` |
-| `secrets` | `drive.file`, **otro client_id** | No, nunca | `exp_CARMEN_ABP_secrets/vast_api_key.txt`, que lee `vast_launch.py` |
+- **Remoto `store`:** misma app OAuth de Google que el remoto `gdrive` de OREO (su client_id), pero con
+  scope `drive.file`: su token viaja a las instancias de Vast y solo ve lo que crea este rclone.
+  Artefactos y checkpoints en `exp_CARMEN_ABP/runs/<etapa>/`.
+- **API key de Vast:** la de OREO, en `~/.config/oreo/secretos.env` (`VAST_API_KEY=...`). Solo se lee en tu
+  ordenador; nunca se envía a las instancias.
 
 ```bash
-pip install vastai pyyaml pandas          # + rclone instalado
-# 1) Crea dos clientes OAuth "Desktop app" en Google Cloud Console (uno por remoto) y exporta
-#    STORE_CLIENT_ID/SECRET y SECRETS_CLIENT_ID/SECRET
-bash vast/setup_drive.sh                  # autoriza con tu cuenta y sube la API key de Vast una vez
+git clone https://github.com/ramsestein/exp_CARMEN_ABP && cd exp_CARMEN_ABP
+python3 -m venv .venv && source .venv/bin/activate && pip install vastai pyyaml pandas
+bash vast/setup_drive.sh                  # abre el navegador con la app de OREO: "Permitir"
 export ABP_LOCAL=$HOME/abp_local          # caché local para los gates
 git push                                  # la instancia clona el commit que lanzas
 python -m vast.vast_launch                # etapas 01-07, con gates

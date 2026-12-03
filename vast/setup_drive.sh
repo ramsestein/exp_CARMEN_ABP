@@ -22,15 +22,13 @@ if rclone listremotes | grep -qx "store:"; then
   echo "El remoto 'store' ya existe; lo dejo como está."
 else
   echo "Se abrirá el navegador con la app de Google de OREO: acepta con tu cuenta."
-  rclone config create store drive client_id="$CID" client_secret="$CSEC" scope=drive.file
+  rclone config create store drive client_id="$CID" client_secret="$CSEC" scope=drive.file >/dev/null   # no imprimir el token
 fi
 
 rclone mkdir store:exp_CARMEN_ABP/runs
 rclone lsf store:exp_CARMEN_ABP >/dev/null && echo "store OK -> Drive:exp_CARMEN_ABP/runs"
 
 # API key de Vast: se reutiliza la de OREO (~/.config/oreo/secretos.env, VAST_API_KEY=...).
-if grep -q '^VAST_API_KEY=' "$HOME/.config/oreo/secretos.env" 2>/dev/null; then
-  echo "API key de Vast: encontrada en ~/.config/oreo/secretos.env"
-else
-  echo "AVISO: no encuentro VAST_API_KEY en ~/.config/oreo/secretos.env (ni la exporto yo)."
-fi
+F=$(grep -l '^VAST_API_KEY=' "$HOME/.config/oreo/secretos.env" $HOME/Proyectos/*oreo*/.env 2>/dev/null | head -1 || true)
+if [ -n "$F" ]; then echo "API key de Vast: encontrada en $F"
+else echo "AVISO: no encuentro VAST_API_KEY; define OREO_ENV=<ruta del .env de OREO>"; fi

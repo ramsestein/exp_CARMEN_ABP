@@ -46,8 +46,13 @@ ENV_PASS = ["HF_TOKEN"]
 _VAST_KEY: str | None = None
 
 
-SECRET_FILES = [os.path.expanduser("~/.config/oreo/secretos.env"),          # el de OREO
+import glob
+
+SECRET_FILES = [os.path.expanduser("~/.config/oreo/secretos.env"),          # ubicaciones de OREO
+                *sorted(glob.glob(os.path.expanduser("~/Proyectos/*oreo*/.env"))),
                 os.path.join(os.path.dirname(__file__), "..", ".env")]
+if os.environ.get("OREO_ENV"):                                             # ruta explícita, si la quieres fijar
+    SECRET_FILES.insert(0, os.path.expanduser(os.environ["OREO_ENV"]))
 
 
 def vast_key(cfg: dict) -> str:
@@ -63,7 +68,7 @@ def vast_key(cfg: dict) -> str:
                 if line.strip().startswith("VAST_API_KEY="):
                     _VAST_KEY = line.split("=", 1)[1].strip().strip("'\"")
         if not _VAST_KEY:
-            raise SystemExit("Sin API key de Vast: ponla en ~/.config/oreo/secretos.env (VAST_API_KEY=...).")
+            raise SystemExit("Sin API key de Vast. Busqué en: " + ", ".join(SECRET_FILES) + ". Define OREO_ENV=<ruta del .env de OREO>.")
     return _VAST_KEY
 
 

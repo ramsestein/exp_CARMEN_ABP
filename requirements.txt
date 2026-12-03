@@ -1,0 +1,12 @@
+numpy>=1.26
+pandas>=2.1
+pyarrow>=15
+scipy>=1.11
+scikit-learn>=1.4
+joblib>=1.3
+pyyaml>=6
+vitaldb>=1.4.9
+wfdb>=4.1
+einops>=0.7
+huggingface_hub>=0.23
+chronos-forecasting>=1.4

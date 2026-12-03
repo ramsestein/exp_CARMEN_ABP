@@ -1,0 +1,118 @@
+# abp-surprise — configuración única del pipeline.
+# Cualquier cambio en este fichero cambia su hash y fuerza a relanzar las etapas afectadas.
+
+project: abp-surprise
+seed: 20261203
+
+store:
+  # Almacenamiento externo persistente (compatible S3: Backblaze B2, Wasabi, AWS...).
+  # Las credenciales van en variables de entorno (ver README), nunca aquí.
+  rclone_remote: "store"            # nombre del remoto rclone configurado por variables RCLONE_CONFIG_STORE_*
+  bucket_prefix: "abp-surprise"     # store:<bucket>/abp-surprise/<etapa>/
+  bucket: "CAMBIAR-bucket"
+
+signal:
+  fs_target: 100                    # Hz (exigido por CARMEN)
+  block_s: 6                        # bloque de predicción de CARMEN
+  context_s: 300                    # 5 min de observación por instante (agregación de sorpresas)
+  score_context_s: 60               # contexto causal de CARMEN para puntuar cada bloque de 6 s
+                                    # (solo pasado: el escalador de CARMEN usa la ventana entera,
+                                    #  así que el bloque objetivo NUNCA entra en la ventana)
+  step_s: 30                        # un instante de predicción cada 30 s
+  head_fs: 25                       # objetivo de la cabeza diezmado a 25 Hz
+  sqi:
+    min_mmhg: 20
+    max_mmhg: 250
+    flat_sd_mmhg: 1.0
+    flat_min_s: 2.0
+    pp_min: 10
+    pp_max: 120
+    max_jump_mmhg: 40
+    max_beat_fail_frac: 0.20
+
+events:
+  primary_threshold: 75             # T (mmHg)
+  sensitivity_thresholds: [70, 65]
+  map_smooth_s: 2
+  min_duration_s: 60
+  pre_normal_min: 10                # min previos con PAM >= T+5
+  pre_normal_frac: 0.90
+  pre_normal_margin: 5
+  refractory_min: 20
+  horizons_min: [5, 10, 15]
+  stable_before_event_min: 30
+  stable_after_event_min: 20
+  vaso_exclusion_min: 30
+  grey_plateau_min: 10
+  pre_event_window_min: [1, 15]
+
+data:
+  vitaldb:
+    art_track: "SNUADC/ART"         # VERIFICAR con vitaldb.find_cases
+    vaso_tracks:                    # VERIFICAR nombres exactos en la lista de pistas de VitalDB
+      - "Orchestra/PHEN_RATE"
+      - "Orchestra/NEPI_RATE"
+      - "Orchestra/EPI_RATE"
+      - "Orchestra/VASO_RATE"
+      - "Orchestra/DOPA_RATE"
+    max_cases: null                 # null = todos los que tengan ART
+  mimic3wdb:
+    pn_dir: "mimic3wdb/1.0"
+    signal_name: "ABP"
+    max_records: 3000               # tope inicial; recalcular tras G0
+    max_hours_per_record: 48
+  clinic:
+    pn_url: "https://physionet.org/files/barcelona-sicu-signals/1.0.0/"
+    art_track: "BP_WAV"             # VERIFICAR nombre completo dentro del .vital (puede llevar prefijo de dispositivo)
+  splits: {train: 0.70, val: 0.10, test: 0.20}
+
+carmen:
+  repo: "https://github.com/dlcjfgmlnasa/CARMEN"
+  hf_repo: "dlcjfgmlnasa28/CARMEN"
+  weights_file: "carmen-base.pt"
+  weights_sha256: null              # rellenar en la etapa 00 y fijar antes del LOCK
+
+lora:
+  r: 16
+  alpha: 32
+  dropout: 0.05
+  target_modules: ["q_proj", "k_proj", "v_proj", "out_proj", "fc1", "fc2"]   # nombres de carmen/modules (attention.py, ffn.py)
+
+train:
+  pretrain:
+    lr: 2.0e-4
+    batch_size: 64
+    max_steps: 40000
+    eval_every: 1000
+    patience_evals: 5
+    ckpt_every_min: 30
+  head:
+    n_bins: 256
+    clip_sd: 5.0
+    lr: 1.0e-3
+    batch_size: 128
+    max_steps: 20000
+    patience_evals: 5
+
+analysis:
+  bootstrap: 2000
+  alarm_sensitivity_target: 0.80
+  map_strata: [[90, 999], [85, 90], [80, 85], [null, 80]]   # null = T+5
+
+chronos:
+  model: "amazon/chronos-t5-small"
+  fs: 25
+
+vast:
+  image: "pytorch/pytorch:2.4.0-cuda12.4-cudnn9-runtime"
+  profiles:
+    cpu:
+      query: "num_gpus=1 cpu_cores_effective>=32 disk_space>=1200 inet_down>=500 reliability>0.98 verified=true rentable=true"
+      order: "dph"
+      disk_gb: 1200
+    gpu:
+      query: "gpu_ram>=24 num_gpus=1 disk_space>=600 inet_down>=500 reliability>0.98 verified=true rentable=true"
+      order: "dph"
+      disk_gb: 600
+  poll_s: 120
+  max_stage_hours: 48

@@ -66,14 +66,14 @@ def mark(cfg: dict, stage: str, status: str = "DONE", **extra) -> None:
 
 def push(cfg: dict, stage: str) -> None:
     """Sube todo el directorio local de la etapa al almacenamiento externo."""
-    _rclone("copy", str(LOCAL / stage), remote(cfg, stage), "--transfers", "16")
+    _rclone("copy", str(LOCAL / stage), remote(cfg, stage), "--transfers", "4", "--tpslimit", "8", "--drive-chunk-size", "128M")
 
 
 def pull(cfg: dict, stage: str) -> Path:
     """Baja los artefactos de una etapa previa (entrada de la actual)."""
     dst = LOCAL / stage
     dst.mkdir(parents=True, exist_ok=True)
-    _rclone("copy", remote(cfg, stage), str(dst), "--transfers", "16")
+    _rclone("copy", remote(cfg, stage), str(dst), "--transfers", "4", "--tpslimit", "8", "--drive-chunk-size", "128M")
     return dst
 
 

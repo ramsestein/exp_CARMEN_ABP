@@ -33,21 +33,25 @@ vast/onstart.sh        # arranque de cada instancia (entorno + CARMEN + una etap
 
 ## Puesta en marcha (ordenador que orquesta)
 
+El almacén es **Google Drive** (tu cuenta) vía rclone, con dos remotos:
+
+| Remoto | Scope | ¿Viaja a Vast? | Para qué |
+| --- | --- | --- | --- |
+| `store` | `drive.file` (solo ve lo que crea rclone) | Sí, en base64 por instancia | Artefactos y checkpoints en `exp_CARMEN_ABP/runs/<etapa>/` |
+| `secrets` | `drive.file`, **otro client_id** | No, nunca | `exp_CARMEN_ABP_secrets/vast_api_key.txt`, que lee `vast_launch.py` |
+
 ```bash
-pip install vastai pyyaml pandas
-vastai set api-key <TU_API_KEY>
-# rclone: almacén S3 compatible (Backblaze B2, Wasabi, AWS…) definido solo por variables de entorno
-export RCLONE_CONFIG_STORE_TYPE=s3
-export RCLONE_CONFIG_STORE_PROVIDER=Other          # o AWS, Wasabi…
-export RCLONE_CONFIG_STORE_ACCESS_KEY_ID=...
-export RCLONE_CONFIG_STORE_SECRET_ACCESS_KEY=...
-export RCLONE_CONFIG_STORE_ENDPOINT=...
-export GH_TOKEN=...                                # solo si el repo es privado
-export ABP_LOCAL=$HOME/abp_local                   # caché local para los gates
-# en config.yaml: store.bucket
-git push                                           # la instancia clona el commit que lanzas
-python -m vast.vast_launch                         # etapas 01-07, con gates
+pip install vastai pyyaml pandas          # + rclone instalado
+# 1) Crea dos clientes OAuth "Desktop app" en Google Cloud Console (uno por remoto) y exporta
+#    STORE_CLIENT_ID/SECRET y SECRETS_CLIENT_ID/SECRET
+bash vast/setup_drive.sh                  # autoriza con tu cuenta y sube la API key de Vast una vez
+export ABP_LOCAL=$HOME/abp_local          # caché local para los gates
+git push                                  # la instancia clona el commit que lanzas
+python -m vast.vast_launch                # etapas 01-07, con gates
 ```
+
+Límites de Google Drive a tener en cuenta: unos 750 GB de subida al día por cuenta (s01 sube del orden
+de 100–150 GB de señal nativa) y cuota de espacio de tu plan (prevé 300–500 GB entre todas las etapas).
 
 Tras revisar `s07_analysis/report.json`:
 

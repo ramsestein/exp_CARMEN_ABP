@@ -8,6 +8,12 @@ export ABP_LOCAL=/workspace/abp
 mkdir -p "$ABP_LOCAL"
 exec > >(tee -a "/workspace/${STAGE}.log") 2>&1
 
+# Remoto 'store' (Google Drive, scope drive.file) recibido en base64 desde vast_launch.py
+eval "$(python3 -c 'import base64,json,os,shlex
+for k,v in json.loads(base64.b64decode(os.environ["STORE_CFG_B64"])).items():
+    print(f"export {k}={shlex.quote(v)}")')"
+unset STORE_CFG_B64
+
 # --- etapa 00: entorno (idempotente) ---
 if ! command -v rclone >/dev/null; then
   apt-get update -qq && apt-get install -y -qq rclone wget git >/dev/null

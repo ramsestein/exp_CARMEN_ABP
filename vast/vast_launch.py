@@ -9,8 +9,10 @@ Recorre las etapas en orden. Para cada una:
   las etapas reanudan desde su último checkpoint en el almacén.
 La etapa 08 (Clínic) solo se lanza con --clinic y tras `python -m gates.lock create` + tag.
 
-Requisitos en el ordenador que orquesta: `pip install vastai pyyaml`, rclone, y las variables
-de entorno del README (VAST_API_KEY ya guardada con `vastai set api-key`, credenciales S3, GH_TOKEN).
+Requisitos en el ordenador que orquesta: `pip install vastai pyyaml pandas`, rclone y una vez
+`bash vast/setup_drive.sh` (remotos de Google Drive 'store' y 'secrets'). La API key de Vast se lee
+de Drive en cada ejecución; la definición del remoto 'store' se envía a la instancia.
+GH_TOKEN solo si el repo es privado.
 
     python -m vast.vast_launch                 # etapas 01-07
     python -m vast.vast_launch --from s04_heads
@@ -19,6 +21,7 @@ de entorno del README (VAST_API_KEY ya guardada con `vastai set api-key`, creden
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import shlex
@@ -39,13 +42,41 @@ STAGES = [  # (etapa, perfil, gate de salida)
 ]
 CLINIC = ("s08_clinic", "gpu", None)
 
-ENV_PASS = ["RCLONE_CONFIG_STORE_TYPE", "RCLONE_CONFIG_STORE_PROVIDER", "RCLONE_CONFIG_STORE_ACCESS_KEY_ID",
-            "RCLONE_CONFIG_STORE_SECRET_ACCESS_KEY", "RCLONE_CONFIG_STORE_ENDPOINT", "RCLONE_CONFIG_STORE_REGION",
-            "HF_TOKEN"]
+ENV_PASS = ["HF_TOKEN"]
+_VAST_KEY: str | None = None
+
+
+def vast_key(cfg: dict) -> str:
+    """API key de Vast leída de Drive por el remoto LOCAL 'secrets' (nunca se envía a las instancias).
+    Prioridad: variable VAST_API_KEY si existe; si no, Drive. Se guarda solo en memoria del proceso."""
+    global _VAST_KEY
+    if _VAST_KEY is None:
+        _VAST_KEY = os.environ.get("VAST_API_KEY") or subprocess.run(
+            ["rclone", "cat", f'{cfg["store"]["secrets_remote"]}:{cfg["store"]["vast_key_path"]}'],
+            capture_output=True, text=True, check=True).stdout.strip()
+        if not _VAST_KEY:
+            raise SystemExit("No se pudo leer la API key de Vast desde Drive (remoto 'secrets').")
+    return _VAST_KEY
+
+
+def store_env(cfg: dict) -> dict[str, str]:
+    """Exporta la definición del remoto 'store' (Drive, scope drive.file) como variables
+    RCLONE_CONFIG_STORE_* para la instancia. Solo 'store'; 'secrets' no sale de tu ordenador."""
+    name = cfg["store"]["rclone_remote"]
+    dump = json.loads(subprocess.run(["rclone", "config", "dump"], capture_output=True, text=True,
+                                     check=True).stdout)
+    if name not in dump:
+        raise SystemExit(f"Falta el remoto rclone '{name}': ejecuta vast/setup_drive.sh")
+    if dump[name].get("scope") != "drive.file":
+        raise SystemExit(f"El remoto '{name}' debe tener scope=drive.file para viajar a Vast.")
+    if cfg["store"]["secrets_remote"] in dump and \
+            dump[cfg["store"]["secrets_remote"]].get("client_id") == dump[name].get("client_id"):
+        print("AVISO: 'store' y 'secrets' comparten client_id; el token enviado a Vast podría leer la API key.")
+    return {f"RCLONE_CONFIG_{name.upper()}_{k.upper()}": str(v) for k, v in dump[name].items()}
 
 
 def vast(*args: str) -> str:
-    r = subprocess.run(["vastai", *args], capture_output=True, text=True)
+    r = subprocess.run(["vastai", *args, "--api-key", vast_key(load_config())], capture_output=True, text=True)
     if r.returncode != 0:
         raise RuntimeError(f"vastai {' '.join(args)}\n{r.stderr}")
     return r.stdout
@@ -64,6 +95,8 @@ def create_instance(cfg: dict, stage: str, profile: dict, git_ref: str) -> int:
     if os.environ.get("GH_TOKEN"):                       # repo privado
         repo = repo.replace("https://", f"https://x-access-token:{os.environ['GH_TOKEN']}@")
     env = {k: os.environ[k] for k in ENV_PASS if k in os.environ}
+    # el token OAuth es JSON (comillas, llaves): viaja en base64 y onstart.sh lo decodifica
+    env["STORE_CFG_B64"] = base64.b64encode(json.dumps(store_env(cfg)).encode()).decode()
     env["RCLONE_LOG_DEST"] = remote(cfg, "logs")
     env_flags = " ".join(f"-e {k}={shlex.quote(v)}" for k, v in env.items())
     onstart = (f"git clone {repo} /workspace/repo && cd /workspace/repo && git checkout {git_ref} "

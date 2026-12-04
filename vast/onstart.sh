@@ -29,9 +29,17 @@ fi
 ln -sfn /workspace/CARMEN/checkpoints /workspace/repo/checkpoints
 sha256sum /workspace/CARMEN/checkpoints/carmen-base.pt | tee "/workspace/carmen_sha256.txt"
 
-# --- etapa pedida ---
-python -m "stages.${STAGE}"
+# --- señal de vida en Drive: confirma que rclone funciona desde la instancia ---
+echo "$(date -u +%FT%TZ) instancia lista, empieza ${STAGE}" | rclone rcat "${RCLONE_LOG_DEST}/${STAGE}.heartbeat" \
+  || echo "!! rclone NO puede escribir en Drive desde la instancia"
 
-# Sube el log y queda en espera: el orquestador detecta _DONE/_FAILED y destruye la instancia.
+# log a Drive cada 5 min mientras corre la etapa
+( while true; do sleep 300; rclone copyto "/workspace/${STAGE}.log" "${RCLONE_LOG_DEST}/${STAGE}.log" >/dev/null 2>&1; done ) &
+
+# --- etapa pedida (sin abortar el script si falla, para que el log llegue siempre a Drive) ---
+set +e
+python -m "stages.${STAGE}"
+CODE=$?
+echo "== fin de ${STAGE} con código ${CODE}"
 rclone copyto "/workspace/${STAGE}.log" "${RCLONE_LOG_DEST}/${STAGE}.log" || true
 sleep infinity

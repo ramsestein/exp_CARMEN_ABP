@@ -43,7 +43,11 @@ def local(stage: str, *parts: str) -> Path:
 
 
 def _rclone(*args: str, check: bool = True) -> subprocess.CompletedProcess:
-    return subprocess.run(["rclone", *args], check=check, capture_output=True, text=True)
+    r = subprocess.run(["rclone", *args], capture_output=True, text=True)
+    if check and r.returncode != 0:
+        # que el log diga POR QUÉ falla rclone (auth, cuota, ruta...)
+        raise RuntimeError(f"rclone {' '.join(args[:3])} -> código {r.returncode}\n{r.stderr[-2000:]}")
+    return r
 
 
 def is_done(cfg: dict, stage: str) -> bool:
@@ -73,7 +77,10 @@ def pull(cfg: dict, stage: str) -> Path:
     """Baja los artefactos de una etapa previa (entrada de la actual)."""
     dst = LOCAL / stage
     dst.mkdir(parents=True, exist_ok=True)
-    _rclone("copy", remote(cfg, stage), str(dst), "--transfers", "4", "--tpslimit", "8", "--drive-chunk-size", "128M")
+    r = _rclone("copy", remote(cfg, stage), str(dst), "--transfers", "4", "--tpslimit", "8",
+                "--drive-chunk-size", "128M", check=False)
+    if r.returncode not in (0, 3):           # 3 = el directorio aún no existe en Drive (primera ejecución)
+        raise RuntimeError(f"rclone pull {stage} -> código {r.returncode}\n{r.stderr[-2000:]}")
     return dst
 
 

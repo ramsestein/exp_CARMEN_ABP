@@ -26,9 +26,11 @@ def load_wrapper(cfg: dict, device: str = "cuda"):
 
 def abp_batch(xs: torch.Tensor, patch_size: int):
     """xs: (B, L) ABP a 100 Hz en mmHg, sin NaN, L múltiplo de patch_size. Una fila por ejemplo."""
-    from carmen import make_batch
-    L = xs.shape[1]
-    return make_batch([("abp", x) for x in xs], patch_size=patch_size, collate_mode="ci", max_length=L)
+    from carmen import make_batch, to_device
+    L, dev = xs.shape[1], xs.device
+    # make_batch empaqueta en CPU; después se mueve el PackedBatch entero al dispositivo del modelo
+    b = make_batch([("abp", x) for x in xs.detach().cpu()], patch_size=patch_size, collate_mode="ci", max_length=L)
+    return to_device(b, dev)
 
 
 def last_position(out: dict, batch) -> torch.Tensor:

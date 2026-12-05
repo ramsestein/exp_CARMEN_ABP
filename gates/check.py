@@ -23,20 +23,20 @@ def g0(cfg):
 
 
 def g1(cfg):
-    pull(cfg, "s02_preprocess")
-    c = pd.read_csv(local("s02_preprocess", "G1_counts.csv"))
+    pull(cfg, "s10_eval_sets")
+    c = pd.read_csv(local("s10_eval_sets", "G1_counts.csv"))
     print(c)
     T = cfg["events"]["primary_threshold"]
     ev = c[(c.split == "test") & (c["T"] == T)].events.sum()
     if ev < MIN["G1_test_events"]:
         print(f"AVISO G1: {ev} eventos primarios en test (< {MIN['G1_test_events']}): potencia limitada; "
               "se declara en el manuscrito. No bloquea.")
-    assert (c[(c.split == "train") & (c["T"] == T)].stable > 0).all(), "sin ventanas estables en train"
+    assert (c[c["T"] == T].events > 0).all(), "algún conjunto de evaluación sin eventos primarios"
 
 
 def g2(cfg):
-    pull(cfg, "s04_heads")
-    cal = json.load(open(local("s04_heads", "calibration.json")))
+    pull(cfg, "s11_train_stream")
+    cal = json.load(open(local("s11_train_stream", "calibration.json")))
     print(json.dumps(cal, indent=2))
     dev = cal["stable"]["pit_max_dev"]
     assert dev <= MIN["G2_pit_max_dev"], (f"G2: cabeza estable mal calibrada (desviación PIT {dev:.3f}); "

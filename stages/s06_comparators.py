@@ -78,7 +78,7 @@ def agg_simple(blocks: pd.DataFrame, inst: pd.DataFrame, col: str, cfg: dict) ->
 
 def main(cfg: dict) -> None:
     from chronos import ChronosPipeline
-    pre = pull(cfg, "s02_preprocess")
+    pre = pull(cfg, "s10_eval_sets")
     f5 = pull(cfg, "s05_features")
     feats = pd.read_parquet(f5 / "features.parquet")
     pipe = ChronosPipeline.from_pretrained(cfg["chronos"]["model"], device_map="cuda", torch_dtype=torch.bfloat16)

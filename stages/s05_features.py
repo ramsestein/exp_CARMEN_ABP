@@ -14,12 +14,12 @@ import torch
 from common.model import ProbHead, quantize_target, surprise
 from common.store import local, pull, run_stage
 from common.windows import clean, signal
-from stages.s04_heads import encode, load_backbone
+from stages.s11_train_stream import encode, load_backbone
 
 STAGE = "s05_features"
 
 
-def load_heads(cfg: dict, w, src_stage: str = "s04_heads") -> dict[str, ProbHead]:
+def load_heads(cfg: dict, w, src_stage: str = "s11_train_stream") -> dict[str, ProbHead]:
     s, hc = cfg["signal"], cfg["train"]["head"]
     heads = {}
     for name in ("stable", "pre"):
@@ -67,14 +67,11 @@ def aggregate(blocks: pd.DataFrame, instants: pd.DataFrame, cfg: dict) -> pd.Dat
 
 
 def main(cfg: dict) -> None:
-    pre = pull(cfg, "s02_preprocess")
-    pull(cfg, "s03_pretrain"); pull(cfg, "s04_heads")
+    pre = pull(cfg, "s10_eval_sets")
+    pull(cfg, "s11_train_stream")
     idx = pd.read_parquet(pre / "index.parquet")
-    idx = idx[idx.split.isin(["train", "val", "test"]) & idx.db.isin(["vitaldb", "mimic3wdb"])]
-    # train también: los coeficientes de B0/M1-M3 se ajustan en train+val (se submuestrea train)
+    # conjuntos fijos: val (ajuste de B0/M1-M3 y umbral) y test (evaluación)
     recs = idx[["db", "rec", "split"]].drop_duplicates()
-    tr = recs[recs.split == "train"]
-    recs = pd.concat([recs[recs.split != "train"], tr.sample(min(len(tr), 800), random_state=cfg["seed"])])
     w = load_backbone(cfg)
     heads = load_heads(cfg, w)
     feats = []

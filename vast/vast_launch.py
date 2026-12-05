@@ -14,8 +14,8 @@ Requisitos en el ordenador que orquesta: `pip install vastai pyyaml pandas`, rcl
 ~/.config/oreo/secretos.env; la definición del remoto 'store' se envía a la instancia.
 GH_TOKEN solo si el repo es privado.
 
-    python -m vast.vast_launch                 # etapas 01-07
-    python -m vast.vast_launch --from s04_heads
+    python -m vast.vast_launch                 # s10 -> s11 -> s05 -> s06 -> s07
+    python -m vast.vast_launch --from s11_train_stream
     python -m vast.vast_launch --clinic        # solo la 08, exige LOCK
 """
 from __future__ import annotations
@@ -32,10 +32,8 @@ import time
 from common.store import is_done, load_config, remote, _rclone
 
 STAGES = [  # (etapa, perfil, gate de salida)
-    ("s01_download", "cpu", "G0"),
-    ("s02_preprocess", "cpu", "G1"),
-    ("s03_pretrain", "gpu", None),
-    ("s04_heads", "gpu", "G2"),
+    ("s10_eval_sets", "cpu", "G1"),
+    ("s11_train_stream", "gpu", "G2"),
     ("s05_features", "gpu", None),
     ("s06_comparators", "gpu", None),
     ("s07_analysis", "cpu", None),
@@ -143,6 +141,20 @@ def instance_status(iid: int) -> str:
         return "unknown"
 
 
+def heartbeat_ok(cfg: dict, stage: str) -> bool:
+    r = _rclone("lsf", remote(cfg, "logs", f"{stage}.heartbeat"), check=False)
+    return r.returncode == 0 and bool(r.stdout.strip())
+
+
+def tail_logs(iid: int, n: int) -> str:
+    """Últimas líneas del log de la instancia (salida de onstart.sh), en tu terminal."""
+    try:
+        out = vast("logs", str(iid), "--tail", str(n))
+        return "\n".join("    | " + line for line in out.strip().splitlines()[-n:])
+    except Exception as e:  # noqa: BLE001
+        return f"    | (sin logs todavía: {str(e)[:120]})"
+
+
 def stage_failed(cfg: dict, stage: str) -> str | None:
     r = _rclone("cat", remote(cfg, stage, "_FAILED"), check=False)
     return r.stdout if r.returncode == 0 else None
@@ -171,18 +183,25 @@ def run_stage(cfg: dict, stage: str, prof_name: str, gate: str | None, git_ref: 
                 if fail:
                     outcome = "failed"; print(fail); break
                 st = instance_status(iid)
-                if st in ("exited", "offline", "unknown") and time.time() - t0 > 900:
+                mins = int((time.time() - t0) / 60)
+                if st in ("exited", "offline", "unknown") and mins > 15:
                     outcome = "lost"; break
                 if time.time() - t0 > cfg["vast"]["max_stage_hours"] * 3600:
                     outcome = "timeout"; break
-                print(f"[{stage}] {st} · {int((time.time() - t0) / 60)} min")
+                # vigilancia: sin señal de vida en Drive a los 20 min, la instancia no está trabajando
+                if mins >= 20 and not heartbeat_ok(cfg, stage):
+                    print(f"[{stage}] sin heartbeat a los {mins} min: la instancia no arrancó bien")
+                    print(tail_logs(iid, 60))
+                    outcome = "no_heartbeat"; break
+                print(f"[{stage}] {st} · {mins} min")
+                print(tail_logs(iid, 6))
         finally:
             vast("destroy", "instance", str(iid))
             print(f"[{stage}] instancia {iid} destruida ({outcome})")
         if outcome == "done":
             run_gate(gate)
             return
-        if outcome == "failed":
+        if outcome in ("failed", "no_heartbeat"):
             raise SystemExit(f"[{stage}] falló: revisa {remote(cfg, 'logs', stage + '.log')}")
         print(f"[{stage}] intento {attempt} perdido ({outcome}); se relanza y reanuda desde el checkpoint")
     raise SystemExit(f"[{stage}] agotados {retries} intentos")
@@ -202,7 +221,7 @@ def main() -> None:
     names = [s for s, _, _ in STAGES]
     for st, prof, gate in STAGES[names.index(a.start) if a.start else 0:]:
         run_stage(cfg, st, prof, gate, ref)
-    print("Etapas 01-07 completas. Revisa el informe interno y, si procede: python -m gates.lock create")
+    print("Etapas s10, s11, s05, s06 y s07 completas. Revisa el informe interno y, si procede: python -m gates.lock create")
 
 
 if __name__ == "__main__":

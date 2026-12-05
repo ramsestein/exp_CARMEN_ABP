@@ -16,8 +16,8 @@ import pandas as pd
 from common import analysis as A
 from common.store import LOCAL, local, pull, run_stage
 from gates.lock import verify_lock
-from stages.s02_preprocess import run_records
-from stages.s04_heads import load_backbone
+from common.prep import process
+from stages.s11_train_stream import load_backbone
 from stages.s05_features import aggregate, load_heads, score_record
 from common.windows import signal
 
@@ -49,11 +49,17 @@ def download_clinic(cfg: dict) -> pd.DataFrame:
 
 def main(cfg: dict) -> None:
     verify_lock(cfg)                                   # G3: sin LOCK no se toca el Clínic
-    for st in ("s03_pretrain", "s04_heads", "s07_analysis"):
+    for st in ("s11_train_stream", "s07_analysis"):
         pull(cfg, st)
     inv = download_clinic(cfg)
-    idx, sqi = run_records(inv, cfg, local(STAGE, "signals"), vaso_dbs=())
-    idx["split"] = "external"
+    idxs = []
+    for r in inv.to_dict("records"):
+        z = np.load(r["file"])
+        x, idx, _ = process(z["abp"], float(z["fs"]), cfg)
+        np.save(local(STAGE, "signals", "clinic", f'{r["rec"]}.npy'), x.astype(np.float16))
+        idx[["db", "rec", "subject", "split"]] = "clinic", r["rec"], r["subject"], "external"
+        idxs.append(idx)
+    idx = pd.concat(idxs, ignore_index=True)
     w = load_backbone(cfg)
     heads = load_heads(cfg, w)
     feats = []

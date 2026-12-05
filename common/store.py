@@ -18,11 +18,34 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = Path(os.environ.get("ABP_LOCAL", "/workspace/abp"))   # disco local (instancia u ordenador propio)
+if os.environ.get("ABP_SMOKE") == "1":
+    LOCAL = LOCAL / "smoke"                                   # la prueba no pisa los datos reales
+
+
+NO_STORE = os.environ.get("ABP_NO_STORE") == "1"      # modo local: sin Drive, todo en ABP_LOCAL
+
+SMOKE = {   # ABP_SMOKE=1: prueba de punta a punta en minutos (también en tu GPU local)
+    "eval_sets": {"vitaldb": {"val": 4, "test": 4}, "mimic3wdb": {"val": 4, "test": 4}},
+    "stream": {"download_workers": 4, "prefetch_records": 8, "random_per_record": 16, "shard_windows": 64,
+               "eval_every_shards": 1, "val_windows": 64, "max_hours": 0.5},
+    "train": {"pretrain": {"batch_size": 8, "patience_evals": 1}, "head": {"batch_size": 8, "patience_evals": 1}},
+    "analysis": {"bootstrap": 50},
+}
+
+
+def _merge(a: dict, b: dict) -> dict:
+    for k, v in b.items():
+        a[k] = _merge(a.get(k, {}), v) if isinstance(v, dict) else v
+    return a
 
 
 def load_config(path: Path | str = ROOT / "config.yaml") -> dict:
     with open(path) as f:
-        return yaml.safe_load(f)
+        cfg = yaml.safe_load(f)
+    if os.environ.get("ABP_SMOKE") == "1":
+        cfg = _merge(cfg, SMOKE)
+        cfg["store"]["bucket_prefix"] = "smoke"           # no mezcla resultados de prueba con los reales
+    return cfg
 
 
 def config_hash(cfg: dict) -> str:
@@ -43,6 +66,8 @@ def local(stage: str, *parts: str) -> Path:
 
 
 def _rclone(*args: str, check: bool = True) -> subprocess.CompletedProcess:
+    if NO_STORE:                                         # modo local: no hay almacén externo
+        return subprocess.CompletedProcess(args, 3, "", "ABP_NO_STORE")
     r = subprocess.run(["rclone", *args], capture_output=True, text=True)
     if check and r.returncode != 0:
         # que el log diga POR QUÉ falla rclone (auth, cuota, ruta...)
@@ -51,6 +76,9 @@ def _rclone(*args: str, check: bool = True) -> subprocess.CompletedProcess:
 
 
 def is_done(cfg: dict, stage: str) -> bool:
+    if NO_STORE:
+        f = LOCAL / stage / "_DONE"
+        return f.exists() and json.loads(f.read_text()).get("config_hash") == config_hash(cfg)
     r = _rclone("cat", remote(cfg, stage, "_DONE"), check=False)
     if r.returncode != 0:
         return False
@@ -65,11 +93,15 @@ def mark(cfg: dict, stage: str, status: str = "DONE", **extra) -> None:
                "utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), **extra}
     tmp = local(stage, f"_{status}")
     tmp.write_text(json.dumps(payload, indent=2))
+    if NO_STORE:
+        return
     _rclone("copyto", str(tmp), remote(cfg, stage, f"_{status}"))
 
 
 def push(cfg: dict, stage: str) -> None:
     """Sube todo el directorio local de la etapa al almacenamiento externo."""
+    if NO_STORE:
+        return
     _rclone("copy", str(LOCAL / stage), remote(cfg, stage), "--transfers", "4", "--tpslimit", "8", "--drive-chunk-size", "128M")
 
 

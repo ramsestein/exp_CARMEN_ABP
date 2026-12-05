@@ -14,8 +14,8 @@ import sys
 
 from common.store import config_hash, load_config, local, pull, remote
 
-FILES = [("s03_pretrain", "lora_best.pt"), ("s04_heads", "head_stable.pt"),
-         ("s04_heads", "head_pre.pt"), ("s04_heads", "calibration.json"),
+FILES = [("s11_train_stream", "lora_best.pt"), ("s11_train_stream", "head_stable.pt"),
+         ("s11_train_stream", "head_pre.pt"), ("s11_train_stream", "calibration.json"),
          ("s07_analysis", "models.joblib"), ("s07_analysis", "report.json")]
 
 

@@ -57,16 +57,29 @@ data:
       - "Orchestra/EPI_RATE"
       - "Orchestra/VASO_RATE"
       - "Orchestra/DOPA_RATE"
-    max_cases: null                 # null = todos los que tengan ART
   mimic3wdb:
     pn_dir: "mimic3wdb/1.0"
     signal_name: "ABP"
-    max_records: 3000               # tope inicial; recalcular tras G0
-    max_hours_per_record: 48
+    max_hours_per_record: 6         # tramo aleatorio por registro (lectura por rangos, no el registro entero)
   clinic:
     pn_url: "https://physionet.org/files/barcelona-sicu-signals/1.0.0/"
     art_track: "BP_WAV"             # VERIFICAR nombre completo dentro del .vital (puede llevar prefijo de dispositivo)
   splits: {train: 0.70, val: 0.10, test: 0.20}
+
+# Conjuntos FIJOS de evaluación (s10): se descargan una vez. El entrenamiento NO descarga en bloque.
+eval_sets:
+  vitaldb:   {val: 150, test: 300}
+  mimic3wdb: {val: 150, test: 300}
+
+# Entrenamiento en streaming (s11): un hilo descarga sujetos de train al azar mientras la GPU entrena.
+stream:
+  download_workers: 8               # descargas simultáneas
+  prefetch_records: 64              # registros preprocesados en cola (lo que va por delante de la GPU)
+  random_per_record: 64             # ventanas aleatorias de 60 s por registro (fase A)
+  shard_windows: 2048               # ventanas por lote de entrenamiento
+  eval_every_shards: 5              # evaluación en la validación fija cada N lotes
+  val_windows: 4000                 # tope de ventanas de validación por tipo
+  max_hours: 30                     # tope de seguridad de toda la etapa 11
 
 carmen:
   repo: "https://github.com/dlcjfgmlnasa/CARMEN"

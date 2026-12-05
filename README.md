@@ -19,17 +19,26 @@ vast/vast_launch.py    # orquestador local: alquila, lanza, sondea, destruye, re
 vast/onstart.sh        # arranque de cada instancia (entorno + CARMEN + una etapa)
 ```
 
-| Etapa | Qué hace | Instancia | Gate |
+**El entrenamiento no descarga los datos en bloque** (MIMIC-III WDB y VitalDB son decenas de TB): va en streaming.
+
+| Etapa | Qué hace | Dónde | Gate |
 | --- | --- | --- | --- |
-| s01_download | VitalDB (ART + bombas de vasopresor) y MIMIC-III WDB (ABP) | CPU, 1,2 TB | G0 |
-| s02_preprocess | 100 Hz, SQI por bloque de 6 s, PAM, eventos, ventanas, particiones por sujeto | CPU | G1 |
-| s03_pretrain | Fase A: LoRA autosupervisada sobre MIMIC (masked + next_pred) | GPU ≥ 24 GB | — |
-| s04_heads | Fases B y C: cabezas estable y pre-evento + temperatura | GPU | G2 |
-| s05_features | NLL, H, D, LR por bloque y por instante | GPU | — |
+| s10_eval_sets | Descarga UNA vez los conjuntos fijos de validación y test (150/300 sujetos por base), partición por hash del sujeto | CPU | G1 |
+| s11_train_stream | Dos hilos: uno descarga sujetos de train al azar (VitalDB y MIMIC alternos) y los preprocesa en memoria; el otro entrena en GPU con el lote anterior. Fase A (LoRA) y fase BC (cabezas), cada una con early stopping, que también para la descarga | GPU | G2 |
+| s05_features | NLL, H, D, LR por bloque y por instante (val y test) | GPU | — |
 | s06_comparators | C1 Chronos-T5 zero-shot · C2 MSE de CARMEN original | GPU | — |
-| s07_analysis | B0, M1–M3, C1–C2; primario, secundarios, sensibilidad | CPU | — |
+| s07_analysis | B0, M1–M3, C1–C2 ajustados en val, evaluados en test | CPU | — |
 | LOCK | `python -m gates.lock create` + `git tag lock-v1` (+ OSF) | local | G3 |
 | s08_clinic | Barcelona SICU: preprocesado congelado, inferencia, recall y alarmas/h | GPU | — |
+
+### Primero en tu ordenador (sin Vast ni Drive)
+
+```bash
+bash run_local.sh smoke     # 4+4 sujetos por base, minutos; log en directo en tu terminal
+```
+
+Solo cuando la prueba local pase entera se lanza en Vast. El lanzador muestra el log de la instancia
+en tu terminal y la destruye si a los 20 min no ha escrito su heartbeat en Drive.
 
 ## Puesta en marcha (ordenador que orquesta)
 

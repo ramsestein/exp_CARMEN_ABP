@@ -20,7 +20,7 @@ STAGE = "s07_analysis"
 def run_setting(df: pd.DataFrame, cfg: dict, T: int, h: int, label: str = None, tag: str = "") -> dict:
     y = label or f"y_h{h}"
     d = A.complete(df[df["T"] == T])
-    fitset, test = d[d.split.isin(["train", "val"])], d[d.split == "test"]
+    fitset, test = d[d.split == "val"], d[d.split == "test"]   # train va por streaming: B0/M1-M3 se ajustan en val
     if test[y].nunique() < 2 or fitset[y].nunique() < 2:
         return None
     models, preds = {}, {}
@@ -51,7 +51,7 @@ def run_setting(df: pd.DataFrame, cfg: dict, T: int, h: int, label: str = None, 
 def main(cfg: dict) -> None:
     src = pull(cfg, "s06_comparators")
     df = pd.read_parquet(src / "features_all.parquet")
-    pull(cfg, "s02_preprocess")
+    pull(cfg, "s10_eval_sets")
     T0, H = cfg["events"]["primary_threshold"], cfg["events"]["horizons_min"]
     report, frozen = {"primary": None, "secondary": [], "sensitivity": []}, {}
 
@@ -76,7 +76,7 @@ def main(cfg: dict) -> None:
         if r:
             report["secondary"].append(r[0])
     # análisis negativo de artefactos: NLL por motivo de SQI
-    sqi = pd.read_parquet(local("s02_preprocess", "sqi.parquet"))
+    sqi = pd.read_parquet(local("s10_eval_sets", "sqi.parquet"))
     report["artifact_reasons"] = sqi.reason.value_counts().to_dict()
 
     joblib.dump(frozen, local(STAGE, "models.joblib"))

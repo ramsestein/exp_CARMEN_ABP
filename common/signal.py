@@ -103,6 +103,8 @@ def detect_onsets(map1hz: np.ndarray, T: float, e: dict) -> list[int]:
 
     def sustained(i: int) -> bool:
         w, v = map1hz[i:i + dur], valid[i:i + dur]
+        if len(w) == 0:
+            return False
         if smode == "all":
             return bool(below[i:i + dur].all())
         if v.mean() < 0.5:
@@ -112,6 +114,8 @@ def detect_onsets(map1hz: np.ndarray, T: float, e: dict) -> list[int]:
         return bool(np.mean(w[v]) < T)
 
     def prenormal(i: int) -> bool:
+        if pre == 0:                                   # sin criterio de PAM previa (diagnóstico)
+            return True
         w, v = map1hz[i - pre:i], valid[i - pre:i]
         if vonly:
             if v.mean() < pmin:

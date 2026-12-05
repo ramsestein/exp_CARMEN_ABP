@@ -8,11 +8,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import warnings
 from functools import lru_cache
 
 import numpy as np
 
 from common.store import local
+
+warnings.filterwarnings("ignore", category=FutureWarning, module="wfdb")   # aviso de pn_dir, inocuo
 
 
 def split_of(db: str, subject: str, splits: dict) -> str:
@@ -61,7 +64,13 @@ def fetch(db: str, subject: str, cfg: dict, rng: np.random.Generator) -> dict | 
     import wfdb
     d = cfg["data"]["mimic3wdb"]
     base = f'{d["pn_dir"]}/matched/{subject}'
-    for r in [x for x in wfdb.get_record_list(base) if not x.endswith("n")]:
+    # solo registros MAESTROS de forma de onda (p000020-2183-04-28-17-47), no sus segmentos (3109339_0060)
+    # ni los de numéricas (...n): una cabecera por registro en vez de decenas
+    names = wfdb.get_record_list(base)
+    masters = [x for x in names if x.startswith("p") and not x.endswith("n")]
+    if not masters:                    # respaldo: cualquier registro que no sea segmento, layout ni numéricas
+        masters = [x for x in names if "_" not in x and not x.endswith("n")]
+    for r in masters:
         h = wfdb.rdheader(r, pn_dir=base)
         if d["signal_name"] not in (h.sig_name or []):
             continue

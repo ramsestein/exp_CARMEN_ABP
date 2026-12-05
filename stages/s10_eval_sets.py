@@ -45,7 +45,7 @@ def main(cfg: dict) -> None:
         if r is None:
             return
         x, idx, sqi = process(r["abp"], r["fs"], cfg, r["vaso"])
-        if not idx.eligible.any():
+        if idx.empty or not idx.eligible.any():
             return
         rec = r.get("rec", subj)
         with lock:

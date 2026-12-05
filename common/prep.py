@@ -32,7 +32,10 @@ def process(abp: np.ndarray, fs_in: float, cfg: dict, vaso: dict | None = None) 
             for h in e["horizons_min"]:
                 idx[f"y_comp_h{h}"] = [int(((comp > t) & (comp <= t + h * 60)).any()) for t in idx.t_s]
         frames.append(idx)
-    return x.astype(np.float32), pd.concat(frames, ignore_index=True), sqi
+    idx = pd.concat(frames, ignore_index=True)
+    if idx.empty:                      # registro más corto que el contexto: sin instantes de predicción
+        idx = pd.DataFrame(columns=["t_s", "map_now", "map_slope", "eligible", "win_type", "T", "n_onsets"])
+    return x.astype(np.float32), idx, sqi
 
 
 def windows_ending(x100: np.ndarray, t_s: np.ndarray, length_s: int) -> np.ndarray:
@@ -61,7 +64,10 @@ def training_windows(x100: np.ndarray, idx: pd.DataFrame, cfg: dict, rng: np.ran
     """Ventanas de entrenamiento de un registro: 'random' (fase A), 'stable' y 'pre' (cabezas B y C)."""
     s, T = cfg["signal"], cfg["events"]["primary_threshold"]
     L = s["score_context_s"] + s["block_s"]
-    d = idx[idx["T"] == T]
+    d = idx[idx["T"] == T] if len(idx) else idx
+    if d.empty:
+        return {"random": random_windows(x100, cfg["stream"]["random_per_record"], 60, rng),
+                "stable": np.zeros((0, L * 100), np.float32), "pre": np.zeros((0, L * 100), np.float32)}
     return {"random": random_windows(x100, cfg["stream"]["random_per_record"], 60, rng),
             "stable": windows_ending(x100, d[d.win_type == "stable"].t_s.to_numpy(), L),
             "pre": windows_ending(x100, d[d.win_type == "pre_event"].t_s.to_numpy(), L)}

@@ -29,7 +29,7 @@ import subprocess
 import sys
 import time
 
-from common.store import is_done, load_config, remote, _rclone
+from common.store import config_hash, is_done, load_config, remote, _rclone
 
 STAGES = [  # (etapa, perfil, gate de salida)
     ("s10_eval_sets", "cpu", "G1"),
@@ -156,8 +156,14 @@ def tail_logs(iid: int, n: int) -> str:
 
 
 def stage_failed(cfg: dict, stage: str) -> str | None:
+    """Solo cuenta un _FAILED de ESTA configuración (uno antiguo en Drive no debe abortar el relanzamiento)."""
     r = _rclone("cat", remote(cfg, stage, "_FAILED"), check=False)
-    return r.stdout if r.returncode == 0 else None
+    if r.returncode != 0:
+        return None
+    try:
+        return r.stdout if json.loads(r.stdout).get("config_hash") == config_hash(cfg) else None
+    except json.JSONDecodeError:
+        return None
 
 
 def run_gate(gate: str | None) -> None:

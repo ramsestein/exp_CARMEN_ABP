@@ -26,7 +26,7 @@ NO_STORE = os.environ.get("ABP_NO_STORE") == "1"      # modo local: sin Drive, t
 
 SMOKE = {   # ABP_SMOKE=1: prueba de punta a punta en minutos (también en tu GPU local)
     "eval_sets": {"vitaldb": {"val": 12, "test": 12}, "mimic3wdb": {"val": 6, "test": 6}},
-    "stream": {"download_workers": 4, "prefetch_records": 8, "random_per_record": 16, "shard_windows": 64,
+    "stream": {"download_workers": 4, "eval_download_workers": 4, "prefetch_records": 8, "random_per_record": 16, "shard_windows": 64,
                "eval_every_shards": 1, "val_windows": 64, "max_hours": 0.5},
     "train": {"pretrain": {"batch_size": 2, "accum_steps": 2, "patience_evals": 1},
               "head": {"batch_size": 4, "patience_evals": 1}},

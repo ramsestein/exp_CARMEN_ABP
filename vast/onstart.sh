@@ -5,6 +5,7 @@ set -euo pipefail
 STAGE="$1"
 cd /workspace/repo
 export ABP_LOCAL=/workspace/abp
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 mkdir -p "$ABP_LOCAL"
 exec > >(tee -a "/workspace/${STAGE}.log") 2>&1
 

@@ -58,6 +58,19 @@ def loss_A(model, x, P):
     return masked_loss(model, b) + next_pred_loss(model(b, task="next_pred"))
 
 
+def step_A(model, x, P, scale: float) -> float:
+    """Una micro-iteración de la fase A con retropropagación SEPARADA de cada pérdida:
+    nunca hay dos grafos de activaciones de CARMEN en memoria a la vez."""
+    b = abp_batch(x, P)
+    with torch.autocast("cuda", dtype=torch.bfloat16):
+        l1 = masked_loss(model, b)
+    (l1 * scale).backward()
+    with torch.autocast("cuda", dtype=torch.bfloat16):
+        l2 = next_pred_loss(model(b, task="next_pred"))
+    (l2 * scale).backward()
+    return float(l1) + float(l2)
+
+
 # ---------------------------------------------------------------- cabezas
 def encode(w, x: torch.Tensor, cfg: dict):
     s = cfg["signal"]
@@ -283,13 +296,13 @@ def main(cfg: dict) -> None:
                 model.train()
                 perm = torch.randperm(len(x))
                 losses = []
-                for i in range(0, len(x), tr["pretrain"]["batch_size"]):
-                    xb = x[perm[i:i + tr["pretrain"]["batch_size"]]].cuda()
-                    with torch.autocast("cuda", dtype=torch.bfloat16):
-                        loss = loss_A(model, xb, P)
-                    opt_A.zero_grad(); loss.backward()
-                    torch.nn.utils.clip_grad_norm_(w.lora_parameters(), 1.0); opt_A.step()
-                    losses.append(float(loss))
+                mb, acc = tr["pretrain"]["batch_size"], tr["pretrain"]["accum_steps"]
+                opt_A.zero_grad()
+                for j, i in enumerate(range(0, len(x), mb), start=1):
+                    losses.append(step_A(model, x[perm[i:i + mb]].cuda(), P, 1.0 / acc))
+                    if j % acc == 0:                         # lote efectivo = batch_size x accum_steps
+                        torch.nn.utils.clip_grad_norm_(w.lora_parameters(), 1.0)
+                        opt_A.step(); opt_A.zero_grad()
                 state["shard"] += 1
                 rec = {"phase": "A", "shard": state["shard"], "train": float(np.mean(losses))}
                 if state["shard"] % st["eval_every_shards"] == 0:

@@ -5,6 +5,7 @@
 # Requiere: CARMEN instalado (pip install -e ".[hf]" de su repo) y checkpoints/carmen-base.pt aquí.
 set -euo pipefail
 MODE="${1:-smoke}"
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 export ABP_NO_STORE=1 ABP_LOCAL="${ABP_LOCAL:-$HOME/abp_local}"
 [ "$MODE" = "smoke" ] && export ABP_SMOKE=1
 for st in s10_eval_sets s11_train_stream s05_features s06_comparators s07_analysis; do

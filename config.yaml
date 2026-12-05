@@ -102,7 +102,8 @@ lora:
 train:
   pretrain:
     lr: 2.0e-4
-    batch_size: 64
+    batch_size: 16                  # micro-lote (memoria de GPU)
+    accum_steps: 4                  # lote efectivo = 16 x 4 = 64
     max_steps: 40000
     eval_every: 1000
     patience_evals: 5

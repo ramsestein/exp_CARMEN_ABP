@@ -29,7 +29,8 @@ def main(cfg: dict) -> None:
         for split in ("val", "test"):
             pool = subjects_in(db, split, cfg)
             rng.shuffle(pool)
-            jobs += [(db, split, s) for s in pool[: int(sizes[split] * 1.5)]]   # 50 % de margen por registros sin ABP útil
+            # margen por base: en MIMIC ~40-50 % de los sujetos no tienen ABP útil (visto en la prueba)
+            jobs += [(db, split, s) for s in pool[: int(sizes[split] * cfg["eval_margin"][db])]]
     need = {(db, sp): cfg["eval_sets"][db][sp] for db in cfg["eval_sets"] for sp in ("val", "test")}
     got = {k: 0 for k in need}
     lock = threading.Lock()

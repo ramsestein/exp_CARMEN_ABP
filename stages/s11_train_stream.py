@@ -110,11 +110,11 @@ class Producer(threading.Thread):
         self.stop = threading.Event()
         self.stats = collections.Counter()
         rng = np.random.default_rng(cfg["seed"] + 11)
-        pools = {db: subjects_in(db, "train", cfg) for db in cfg["eval_sets"]}
-        for p in pools.values():
+        self.pools = {db: subjects_in(db, "train", cfg) for db in cfg["eval_sets"]}
+        for p in self.pools.values():
             rng.shuffle(p)
-        # alterna bases: VitalDB, MIMIC, VitalDB, ... (cicla si se agota una)
-        self.order = [(db, s) for pair in zip(*[pools[d] * 10 for d in pools]) for db, s in zip(pools, pair)]
+        self.inflight = collections.Counter()
+        self.lock = threading.Lock()
 
     def _one(self, db: str, subj: str) -> None:
         if self.stop.is_set():
@@ -140,13 +140,27 @@ class Producer(threading.Thread):
         except Exception as e:  # noqa: BLE001
             self.stats["errors"] += 1
             print(f"[productor] {db}/{subj}: {e!r}")
+        finally:
+            with self.lock:
+                self.inflight[db] -= 1
+
+    def _next_db(self) -> str:
+        """Equilibrio 50/50 de registros ÚTILES por base: se pide a la base con menos registros
+        útiles + en curso (los sujetos sin ABP de MIMIC se compensan pidiendo más de MIMIC)."""
+        with self.lock:
+            return min(self.pools, key=lambda d: self.stats[f"records_{d}"] + self.inflight[d])
 
     def run(self) -> None:
+        iters = {db: iter(p * 100) for db, p in self.pools.items()}
         with cf.ThreadPoolExecutor(self.cfg["stream"]["download_workers"]) as ex:
             futs = collections.deque()
-            for db, subj in self.order:
-                if self.stop.is_set():
+            while not self.stop.is_set():
+                db = self._next_db()
+                subj = next(iters[db], None)
+                if subj is None:
                     break
+                with self.lock:
+                    self.inflight[db] += 1
                 futs.append(ex.submit(self._one, db, subj))
                 while len(futs) >= self.cfg["stream"]["download_workers"] * 2:
                     futs.popleft().result()

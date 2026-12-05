@@ -77,9 +77,11 @@ eval_sets:
   vitaldb:   {val: 150, test: 300}
   mimic3wdb: {val: 150, test: 650}   # ~200 eventos primarios con D4 (estimado en train)
 
+eval_margin: {vitaldb: 1.5, mimic3wdb: 3.0}   # sujetos intentados / necesarios
+
 # Entrenamiento en streaming (s11): un hilo descarga sujetos de train al azar mientras la GPU entrena.
 stream:
-  download_workers: 8               # descargas simultáneas
+  download_workers: 16              # descargas simultáneas (en la prueba la GPU esperaba a la red)
   prefetch_records: 64              # registros preprocesados en cola (lo que va por delante de la GPU)
   random_per_record: 64             # ventanas aleatorias de 60 s por registro (fase A)
   shard_windows: 2048               # ventanas por lote de entrenamiento

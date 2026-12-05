@@ -73,7 +73,11 @@ def main(cfg: dict) -> None:
                 fh.write(key + "\n")
         if r is None:
             return
-        x, idx, sqi = process(r["abp"], r["fs"], cfg, r["vaso"])
+        try:
+            x, idx, sqi = process(r["abp"], r["fs"], cfg, r["vaso"])
+        except Exception as e:  # noqa: BLE001  un registro raro no debe tumbar 3 h de descarga
+            print(f"[{db}/{split}] {subj}: descartado, error al procesar: {e!r}", flush=True)
+            return
         # diagnóstico por registro: permite ver si faltan eventos por la señal o por la definición
         m1 = np.nanmean(x[: len(x) // 100 * 100].reshape(-1, 100), 1) if len(x) >= 100 else np.array([np.nan])
         print(f"[{db}/{split}] {subj}: {len(x)/360000:.1f} h, válido {sqi.valid.mean()*100 if len(sqi) else 0:.0f} %, "

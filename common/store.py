@@ -129,5 +129,9 @@ def run_stage(stage: str, fn) -> None:
         mark(cfg, stage, "DONE")
         print(f"[{stage}] DONE")
     except Exception as e:  # noqa: BLE001
+        try:
+            push(cfg, stage)              # guarda lo avanzado para reanudar
+        except Exception:  # noqa: BLE001
+            pass
         mark(cfg, stage, "FAILED", error=repr(e))
         raise

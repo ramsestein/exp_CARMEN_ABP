@@ -178,6 +178,8 @@ def run_stage(cfg: dict, stage: str, prof_name: str, gate: str | None, git_ref: 
         return
     profile = cfg["vast"]["profiles"][prof_name]
     for attempt in range(1, retries + 1):
+        # un _FAILED previo de esta misma configuración abortaría el nuevo intento al primer sondeo
+        _rclone("deletefile", remote(cfg, stage, "_FAILED"), check=False)
         iid = create_instance(cfg, stage, profile, git_ref)
         t0, outcome = time.time(), None
         try:

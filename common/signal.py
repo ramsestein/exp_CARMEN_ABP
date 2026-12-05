@@ -67,7 +67,8 @@ def block_sqi(x: np.ndarray, fs: float, block_s: float, p: dict) -> pd.DataFrame
     for i in range(len(x) // n):
         ok, why = sqi_block(x[i * n:(i + 1) * n], fs, p)
         rows.append({"block": i, "t0_s": i * block_s, "valid": ok, "reason": why})
-    return pd.DataFrame(rows)
+    # registro más corto que un bloque: tabla vacía pero CON columnas (si no, .valid revienta)
+    return pd.DataFrame(rows, columns=["block", "t0_s", "valid", "reason"]).astype({"valid": bool})
 
 
 # ---------------------------------------------------------------- PAM

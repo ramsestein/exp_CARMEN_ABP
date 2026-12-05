@@ -45,6 +45,12 @@ def main(cfg: dict) -> None:
         if r is None:
             return
         x, idx, sqi = process(r["abp"], r["fs"], cfg, r["vaso"])
+        # diagnóstico por registro: permite ver si faltan eventos por la señal o por la definición
+        m1 = np.nanmean(x[: len(x) // 100 * 100].reshape(-1, 100), 1) if len(x) >= 100 else np.array([np.nan])
+        print(f"[{db}/{split}] {subj}: {len(x)/360000:.1f} h, válido {sqi.valid.mean()*100 if len(sqi) else 0:.0f} %, "
+              f"PAM~min {np.nanpercentile(m1, 1) if np.isfinite(m1).any() else float('nan'):.0f}, "
+              f"min<75 {int(np.nansum(m1 < 75) / 60)}, eventos T75 "
+              f"{int(idx[idx['T'] == 75].n_onsets.iloc[0]) if len(idx) else 0}", flush=True)
         if idx.empty or not idx.eligible.any():
             return
         rec = r.get("rec", subj)

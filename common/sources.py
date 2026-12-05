@@ -72,11 +72,19 @@ def fetch(db: str, subject: str, cfg: dict, rng: np.random.Generator) -> dict | 
         masters = [x for x in names if "_" not in x and not x.endswith("n")]
     for r in masters:
         h = wfdb.rdheader(r, pn_dir=base)
-        if d["signal_name"] not in (h.sig_name or []):
+        sig_names = list(h.sig_name or [])
+        # registro multisegmento: la lista de señales está en el segmento *_layout, no en la maestra
+        for seg in getattr(h, "seg_name", None) or []:
+            if seg.endswith("_layout"):
+                sig_names = list(wfdb.rdheader(seg, pn_dir=base).sig_name or [])
+                break
+        if d["signal_name"] not in sig_names:
             continue
         span = int(d["max_hours_per_record"] * 3600 * h.fs)
         start = int(rng.integers(0, max(1, h.sig_len - span)))
-        rec = wfdb.rdrecord(r, pn_dir=base, channel_names=[d["signal_name"]],
+        rec = wfdb.rdrecord(r, pn_dir=base, channel_names=[d["signal_name"]], m2s=True,
                             sampfrom=start, sampto=min(h.sig_len, start + span))
+        if rec.p_signal is None or not np.isfinite(rec.p_signal).any():
+            continue
         return {"abp": rec.p_signal[:, 0].astype(np.float32), "fs": float(rec.fs), "vaso": None, "rec": r}
     return None

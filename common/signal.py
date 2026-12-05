@@ -186,7 +186,8 @@ def prediction_index(map1hz: np.ndarray, onsets: list[int], spans, T: float, cfg
         no_vaso = not ((vaso >= t - e["vaso_exclusion_min"] * 60) & (vaso <= t + e["vaso_exclusion_min"] * 60)).any()
         wv = w[np.isfinite(w)]               # los huecos del SQI no invalidan la ventana; se exige cobertura >= 50 %
         stable = (row["eligible"] and far_before and no_vaso and not grey[t - ctx:t].any()
-                  and len(wv) >= 0.5 * len(w) and wv.min() >= T + sm)
+                  and len(wv) >= 0.5 * len(w)
+                  and np.median(wv) >= T + sm and np.percentile(wv, 5) >= T)   # robusto al ruido latido a latido
         lo, hi = e["pre_event_window_min"]
         pre_event = row["eligible"] and ((onsets_a >= t + lo * 60) & (onsets_a <= t + hi * 60)).any()
         row["win_type"] = "stable" if stable else ("pre_event" if pre_event else ("grey" if grey[t - 1] else "other"))

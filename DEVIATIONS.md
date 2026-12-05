@@ -12,5 +12,5 @@ Ninguna por ahora. Cada desviación: fecha, sección del protocolo, cambio y mot
   validación ni test): caída sostenida = >= 80 % de los segundos válidos del minuto por debajo de T; PAM previa =
   >= T (antes T+5) en >= 90 % del tiempo VÁLIDO de los 10 min previos, con cobertura >= 50 %. La definición
   original daba 0–0,3 eventos/10 h (los huecos del SQI contaban como "no normal" y el margen +5 excluía basales
-  normales con variabilidad); D4 da ~4/10 h en VitalDB y ~1/10 h en MIMIC. Las ventanas estables siguen exigiendo T+5.
+  normales con variabilidad); D4 da ~4/10 h en VitalDB y ~1/10 h en MIMIC. Ventanas estables: mediana >= T+5 y percentil 5 >= T (antes, mínimo >= T+5: el ruido latido a latido las eliminaba).
 - 2026-12-05 · §3 · Test de MIMIC de 300 a 650 sujetos para alcanzar ~200 eventos primarios con D4.

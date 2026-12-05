@@ -168,7 +168,8 @@ def prediction_index(map1hz: np.ndarray, onsets: list[int], spans, T: float, cfg
     ctx, step = s["context_s"], s["step_s"]
     n = len(map1hz)
     onsets_a = np.array(onsets, dtype=int)
-    grey = grey_plateaus(map1hz, 65, T + e["pre_normal_margin"], e["grey_plateau_min"] * 60)
+    sm = e.get("stable_margin", e["pre_normal_margin"])
+    grey = grey_plateaus(map1hz, 65, T + sm, e["grey_plateau_min"] * 60)
     vaso = np.array(vaso_starts or [], dtype=int)
     rows = []
     for t in range(ctx, n - 1, step):
@@ -183,8 +184,9 @@ def prediction_index(map1hz: np.ndarray, onsets: list[int], spans, T: float, cfg
         w = map1hz[t - ctx:t]
         far_before = not ((onsets_a > t) & (onsets_a <= t + e["stable_before_event_min"] * 60)).any()
         no_vaso = not ((vaso >= t - e["vaso_exclusion_min"] * 60) & (vaso <= t + e["vaso_exclusion_min"] * 60)).any()
+        wv = w[np.isfinite(w)]               # los huecos del SQI no invalidan la ventana; se exige cobertura >= 50 %
         stable = (row["eligible"] and far_before and no_vaso and not grey[t - ctx:t].any()
-                  and np.nanmin(np.nan_to_num(w, nan=-np.inf)) >= T + e["pre_normal_margin"])
+                  and len(wv) >= 0.5 * len(w) and wv.min() >= T + sm)
         lo, hi = e["pre_event_window_min"]
         pre_event = row["eligible"] and ((onsets_a >= t + lo * 60) & (onsets_a <= t + hi * 60)).any()
         row["win_type"] = "stable" if stable else ("pre_event" if pre_event else ("grey" if grey[t - 1] else "other"))

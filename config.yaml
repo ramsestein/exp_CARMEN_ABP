@@ -39,7 +39,13 @@ events:
   min_duration_s: 60
   pre_normal_min: 10                # min previos con PAM >= T+5
   pre_normal_frac: 0.90
-  pre_normal_margin: 5
+  pre_normal_margin: 0              # D4 (decidido 2026-12-05 con sujetos de train): PAM previa >= T
+  prenormal_valid_only: true        # los huecos del SQI no cuentan como "no normal"
+  prenormal_min_valid: 0.5          # cobertura válida mínima de los 10 min previos
+  prenormal_mode: "frac"
+  sustain_mode: "frac"              # caída sostenida = >= 80 % de los segundos válidos del minuto por debajo de T
+  sustain_frac: 0.8
+  stable_margin: 5                  # ventanas ESTABLES (cabeza de normalidad): PAM >= T+5 en toda la ventana
   refractory_min: 20
   horizons_min: [5, 10, 15]
   stable_before_event_min: 30
@@ -69,7 +75,7 @@ data:
 # Conjuntos FIJOS de evaluación (s10): se descargan una vez. El entrenamiento NO descarga en bloque.
 eval_sets:
   vitaldb:   {val: 150, test: 300}
-  mimic3wdb: {val: 150, test: 300}
+  mimic3wdb: {val: 150, test: 650}   # ~200 eventos primarios con D4 (estimado en train)
 
 # Entrenamiento en streaming (s11): un hilo descarga sujetos de train al azar mientras la GPU entrena.
 stream:

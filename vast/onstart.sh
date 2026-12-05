@@ -23,7 +23,8 @@ if [ ! -d /workspace/CARMEN ]; then
   git clone --depth 1 https://github.com/dlcjfgmlnasa/CARMEN /workspace/CARMEN
   pip install -q -e "/workspace/CARMEN[hf]"
   mkdir -p /workspace/CARMEN/checkpoints
-  huggingface-cli download dlcjfgmlnasa28/CARMEN carmen-base.pt --local-dir /workspace/CARMEN/checkpoints
+  (hf download dlcjfgmlnasa28/CARMEN carmen-base.pt --local-dir /workspace/CARMEN/checkpoints \
+    || huggingface-cli download dlcjfgmlnasa28/CARMEN carmen-base.pt --local-dir /workspace/CARMEN/checkpoints)
 fi
 # CARMEN busca checkpoints/<nombre>.pt relativo al cwd: enlace simbólico
 ln -sfn /workspace/CARMEN/checkpoints /workspace/repo/checkpoints

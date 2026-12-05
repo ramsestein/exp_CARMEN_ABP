@@ -8,5 +8,5 @@ pyyaml>=6
 vitaldb>=1.4.9
 wfdb>=4.1
 einops>=0.7
-huggingface_hub>=0.23
+huggingface_hub>=1.0
 chronos-forecasting>=1.4

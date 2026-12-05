@@ -83,23 +83,53 @@ def map_series(x: np.ndarray, fs: float, smooth_s: float, valid_mask: np.ndarray
 
 # ---------------------------------------------------------------- eventos
 def detect_onsets(map1hz: np.ndarray, T: float, e: dict) -> list[int]:
-    """Inicio de caída: PAM < T sostenida >= min_duration_s, con PAM >= T+margin
-    en >= pre_normal_frac de los pre_normal_min previos y sin evento en refractory_min."""
-    below = np.nan_to_num(map1hz, nan=np.inf) < T
-    dur = e["min_duration_s"]
-    pre = e["pre_normal_min"] * 60
-    refr = e["refractory_min"] * 60
-    onsets, last = [], -10**9
-    i = pre
+    """Inicio de caída de la PAM por debajo de T. Criterios (claves de config.events):
+      sostenido   sustain_mode: "all"  = todos los segundos de min_duration_s por debajo (original)
+                                "frac" = >= sustain_frac de los segundos VÁLIDOS por debajo
+                                "mean" = media de los segundos válidos por debajo
+      PAM previa  prenormal_mode: "frac"   = >= pre_normal_frac del tiempo previo a >= T+margin
+                                  "median" = mediana previa >= T+margin
+                  prenormal_valid_only: los huecos del SQI (NaN) no cuentan como "no normal";
+                  se exige además una cobertura válida >= prenormal_min_valid
+      refractario refractory_min sin otro evento.
+    Por defecto (claves ausentes) reproduce exactamente la definición original."""
+    dur, pre, refr = e["min_duration_s"], e["pre_normal_min"] * 60, e["refractory_min"] * 60
+    smode, sfrac = e.get("sustain_mode", "all"), e.get("sustain_frac", 0.8)
+    pmode, vonly = e.get("prenormal_mode", "frac"), e.get("prenormal_valid_only", False)
+    pmin = e.get("prenormal_min_valid", 0.5)
+    thr_norm = T + e["pre_normal_margin"]
+    valid = np.isfinite(map1hz)
+    below = np.where(valid, map1hz, np.inf) < T
+
+    def sustained(i: int) -> bool:
+        w, v = map1hz[i:i + dur], valid[i:i + dur]
+        if smode == "all":
+            return bool(below[i:i + dur].all())
+        if v.mean() < 0.5:
+            return False
+        if smode == "frac":
+            return bool(np.mean(w[v] < T) >= sfrac)
+        return bool(np.mean(w[v]) < T)
+
+    def prenormal(i: int) -> bool:
+        w, v = map1hz[i - pre:i], valid[i - pre:i]
+        if vonly:
+            if v.mean() < pmin:
+                return False
+            w = w[v]
+        else:
+            w = np.nan_to_num(w, nan=-np.inf)
+        if pmode == "median":
+            return bool(np.median(w) >= thr_norm)
+        return bool(np.mean(w >= thr_norm) >= e["pre_normal_frac"])
+
+    onsets, last, i = [], -10**9, pre
     while i < len(map1hz) - dur:
-        if below[i] and (i == 0 or not below[i - 1]) and below[i:i + dur].all():
-            w = map1hz[i - pre:i]
-            okfrac = np.mean(np.nan_to_num(w, nan=-np.inf) >= T + e["pre_normal_margin"])
-            if okfrac >= e["pre_normal_frac"] and i - last >= refr:
-                onsets.append(i)
-                last = i
-                i += dur
-                continue
+        if below[i] and not below[i - 1] and sustained(i) and prenormal(i) and i - last >= refr:
+            onsets.append(i)
+            last = i
+            i += dur
+            continue
         i += 1
     return onsets
 

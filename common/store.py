@@ -82,7 +82,10 @@ def is_done(cfg: dict, stage: str) -> bool:
         return f.exists() and json.loads(f.read_text()).get("config_hash") == config_hash(cfg)
     r = _rclone("cat", remote(cfg, stage, "_DONE"), check=False)
     if r.returncode != 0:
-        return False
+        if "not found" in (r.stderr or "").lower():
+            return False
+        # cualquier otro error (token caducado, red) NO significa "no hecho": relanzaría una etapa ya terminada
+        raise RuntimeError(f"no puedo leer el almacén ({stage}/_DONE):\n{(r.stderr or '').strip()[-600:]}")
     try:
         return json.loads(r.stdout).get("config_hash") == config_hash(cfg)
     except json.JSONDecodeError:
@@ -135,3 +138,15 @@ def run_stage(stage: str, fn) -> None:
             pass
         mark(cfg, stage, "FAILED", error=repr(e))
         raise
+
+
+def check_store(cfg: dict) -> None:
+    """Comprobación previa: el remoto responde con un token válido."""
+    if NO_STORE:
+        return
+    r = _rclone("lsd", f"{cfg['store']['rclone_remote']}:", check=False)
+    if r.returncode != 0:
+        err = (r.stderr or "").strip()
+        hint = ("\n→ token caducado o revocado: ejecuta  rclone config reconnect "
+                f"{cfg['store']['rclone_remote']}:  y vuelve a lanzar") if ("invalid_grant" in err or "token" in err) else ""
+        raise SystemExit(f"El almacén '{cfg['store']['rclone_remote']}:' no responde:\n{err[-600:]}{hint}")

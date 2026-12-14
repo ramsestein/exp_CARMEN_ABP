@@ -29,7 +29,7 @@ import subprocess
 import sys
 import time
 
-from common.store import config_hash, is_done, load_config, remote, _rclone
+from common.store import check_store, config_hash, is_done, load_config, remote, _rclone
 
 STAGES = [  # (etapa, perfil, gate de salida)
     ("s10_eval_sets", "cpu", "G1"),
@@ -222,6 +222,7 @@ def main() -> None:
     ap.add_argument("--git-ref", default=None, help="commit o tag a ejecutar (por defecto, HEAD local)")
     a = ap.parse_args()
     cfg = load_config()
+    check_store(cfg)          # sin almacén legible, is_done daría "no hecho" y relanzaría etapas terminadas
     ref = a.git_ref or subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     if a.clinic:
         run_stage(cfg, *CLINIC, git_ref=a.git_ref or "lock-v1")
